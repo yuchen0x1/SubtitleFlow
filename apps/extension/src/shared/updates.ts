@@ -53,7 +53,7 @@ export async function checkForUpdate(currentVersion: string, manual = false): Pr
   const now = Date.now();
   let release: ReleaseUpdate | undefined;
   if (!manual && cached?.currentVersion === currentVersion && now >= cached.at && now - cached.at < DAY) {
-    release = cached.release;
+    release = cached.release ?? undefined;
   } else {
     try {
       const response = await fetch(API_URL, {
