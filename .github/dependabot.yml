@@ -2,16 +2,30 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    open-pull-requests-limit: 3
     schedule:
       interval: weekly
     groups:
       build-tools:
         patterns: ['vite', '@vitejs/*', 'vitest']
+      all-npm:
+        patterns:
+          - "*"
   - package-ecosystem: pip
     directory: /apps/local-service
+    open-pull-requests-limit: 3
+    groups:
+      all-pip:
+        patterns:
+          - "*"
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 3
+    groups:
+      all-github-actions:
+        patterns:
+          - "*"
     schedule:
       interval: weekly
