@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportSrt, exportVtt } from '../../apps/extension/src/shared/subtitle/export';
 import { parseSubtitleFile } from '../../apps/extension/src/shared/subtitle/parser';
+import { parseTimestamp } from '../../apps/extension/src/shared/subtitle/parser';
 
 describe('subtitle parser and exporter', () => {
   it('parses VTT cues and exports valid SRT', () => {
@@ -32,6 +33,32 @@ describe('subtitle parser and exporter', () => {
     const exported = exportVtt([cue]);
     expect(exported).toContain('Use &lt;i&gt; &amp; &lt;example&gt;');
     expect(parseSubtitleFile(exported, 'vtt')[0].originalText).toBe(cue.originalText);
+  });
+
+  it('parses ASS using the Events Format declaration and preserves commas in text', () => {
+    const cues = parseSubtitleFile([
+      '[Script Info]',
+      'Title: reordered fields',
+      '[Events]',
+      'Format: Layer, Text, End, Start, Style, Name, MarginL, MarginR, MarginV, Effect',
+      'Dialogue: 0,Hello, world, this is dialogue,0:00:03.00,0:00:01.25,Default,,0,0,0,',
+    ].join('\n'), 'ass');
+
+    expect(cues).toHaveLength(1);
+    expect(cues[0]).toMatchObject({ startTime: 1.25, endTime: 3, originalText: 'Hello, world, this is dialogue' });
+  });
+
+  it('rejects malformed and non-positive cue timestamps', () => {
+    expect(() => parseTimestamp('-00:01.000')).toThrow();
+    expect(() => parseTimestamp('00:60.000')).toThrow();
+    expect(() => parseTimestamp('00:NaN.000')).toThrow();
+
+    const cues = parseSubtitleFile([
+      '1', '00:00:03,000 --> 00:00:02,000', 'reversed', '',
+      '2', '00:00:04,000 --> 00:00:04,000', 'zero duration', '',
+      '3', '00:00:05,000 --> 00:00:06,000', 'valid', '',
+    ].join('\n'), 'srt');
+    expect(cues.map((cue) => cue.originalText)).toEqual(['valid']);
   });
 
   it('parses SRT and exports UTF-8 VTT text', () => {

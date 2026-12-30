@@ -17,6 +17,16 @@ npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
 
 CI 矩阵在 Ubuntu、Windows、macOS 构建同一 MV3 包。到 [Actions](https://github.com/yuchen0x1/SubtitleFlow/actions) 查看每个提交的结果。UI 验收用真实安装的扩展和合成 HTML5 视频，测试原生字幕、导入覆盖、重开弹窗、移除和停止。模拟更新场景覆盖数值版本比较、已是最新、新版本、稍后提醒、错误来源或哈希缺失、网络故障。
 
+## v0.0.6 本地结果
+
+| 检查 | 结果 |
+| --- | --- |
+| Windows / Node.js 22：TypeScript、生产构建与 Chromium ZIP | 通过；发行包在发布准备时生成 |
+| Vitest | 17 个测试文件，61 项通过；增加采集停止/重启竞态、翻译上下文顺序、ASS 字段声明和无效时间戳用例 |
+| npm 全量依赖安全审计 | 0 项已知漏洞；已将 `jsdom` 升级至 31.3.0，修复 `parse5` 高危告警 |
+| npm 依赖许可审计、Python 语法编译 | 通过 |
+| UI / 浏览器实机 | 未执行商业视频网站、DRM、长时 ASR 和真实在线下载；参照下方清单继续验收 |
+
 ## v0.0.5 本地结果
 
 | 检查 | 结果 |

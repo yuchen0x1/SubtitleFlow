@@ -43,4 +43,30 @@ describe('TranslationEngine', () => {
     await expect(engine.translate('hello', 'en', 'zh-CN')).resolves.toBe('ok');
     expect(attempts).toBe(3);
   });
+
+  it('keeps context in request order when provider responses finish out of order', async () => {
+    const requests: Array<{ text: string; context: string[] }> = [];
+    let finishFirst!: (value: string) => void;
+    const provider: TranslationProvider = {
+      name: 'ordered-context-test',
+      translate(request) {
+        requests.push({ text: request.text, context: request.context.map((item) => item.original) });
+        if (request.text === 'first') return new Promise((resolve) => { finishFirst = resolve; });
+        return Promise.resolve(`译:${request.text}`);
+      },
+      async validateConnection() {
+        return { provider: 'ordered-context-test', state: 'ready', checkedAt: Date.now() };
+      },
+    };
+    const engine = new TranslationEngine(provider, { contextWindow: 3, retryCount: 0, concurrency: 2 });
+
+    const first = engine.translate('first', 'en', 'zh-CN');
+    const second = engine.translate('second', 'en', 'zh-CN');
+    await expect(second).resolves.toBe('译:second');
+    finishFirst('译:first');
+    await expect(first).resolves.toBe('译:first');
+    await engine.translate('third', 'en', 'zh-CN');
+
+    expect(requests[2].context).toEqual(['first', 'second']);
+  });
 });

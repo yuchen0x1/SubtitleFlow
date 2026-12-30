@@ -4,11 +4,24 @@ import { normalizeSubtitleText } from './text';
 type SubtitleFormat = 'srt' | 'vtt' | 'ass' | 'ssa' | 'auto';
 
 export function parseTimestamp(value: string): number {
-  const normalized = value.trim().replace(',', '.');
-  const parts = normalized.split(':').map(Number);
-  if (parts.some((part) => Number.isNaN(part))) throw new Error(`Invalid subtitle timestamp: ${value}`);
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  const normalized = value.trim();
+  const threePart = normalized.match(/^(\d+):([0-5]?\d):([0-5]?\d)(?:[.,](\d+))?$/);
+  if (threePart) {
+    const hours = Number(threePart[1]);
+    const minutes = Number(threePart[2]);
+    const seconds = Number(threePart[3]);
+    const fraction = threePart[4] ? Number(`0.${threePart[4]}`) : 0;
+    const result = hours * 3600 + minutes * 60 + seconds + fraction;
+    if (Number.isSafeInteger(hours) && Number.isSafeInteger(Math.floor(result))) return result;
+  }
+  const twoPart = normalized.match(/^(\d+):([0-5]?\d)(?:[.,](\d+))?$/);
+  if (twoPart) {
+    const minutes = Number(twoPart[1]);
+    const seconds = Number(twoPart[2]);
+    const fraction = twoPart[3] ? Number(`0.${twoPart[3]}`) : 0;
+    const result = minutes * 60 + seconds + fraction;
+    if (Number.isSafeInteger(minutes) && Number.isSafeInteger(Math.floor(result))) return result;
+  }
   throw new Error(`Invalid subtitle timestamp: ${value}`);
 }
 
@@ -18,13 +31,16 @@ function parseCueLine(line: string): { startTime: number; endTime: number } | un
   return { startTime: parseTimestamp(match[1]), endTime: parseTimestamp(match[2]) };
 }
 
-function buildCue(index: number, startTime: number, endTime: number, text: string, format: SubtitleFormat): SubtitleCue {
+function buildCue(index: number, startTime: number, endTime: number, text: string): SubtitleCue {
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
+    throw new Error('Subtitle cue must have a positive duration');
+  }
   return {
     id: `imported-${index}-${Math.round(startTime * 1000)}`,
     sessionId: 'imported',
     tabId: 0,
     startTime,
-    endTime: Math.max(endTime, startTime),
+    endTime,
     originalText: normalizeSubtitleText(text.replace(/\r/g, '').split('\n').join(' ')),
     sourceLanguage: 'auto',
     targetLanguage: 'zh-CN',
@@ -53,7 +69,13 @@ export function parseSubtitleFile(text: string, format: SubtitleFormat = 'auto')
       index += 1;
       continue;
     }
-    const timing = parseCueLine(line);
+    let timing: { startTime: number; endTime: number } | undefined;
+    try {
+      timing = parseCueLine(line);
+    } catch {
+      index += 1;
+      continue;
+    }
     if (!timing) {
       index += 1;
       continue;
@@ -64,22 +86,51 @@ export function parseSubtitleFile(text: string, format: SubtitleFormat = 'auto')
       textLines.push(lines[index]);
       index += 1;
     }
-    if (textLines.length) cues.push(buildCue(cues.length + 1, timing.startTime, timing.endTime, textLines.join('\n'), inferred));
+    if (textLines.length && timing.endTime > timing.startTime) {
+      cues.push(buildCue(cues.length + 1, timing.startTime, timing.endTime, textLines.join('\n')));
+    }
   }
   return cues.filter((cue) => cue.originalText).sort((a, b) => a.startTime - b.startTime);
 }
 
 function parseAss(text: string): SubtitleCue[] {
   const cues: SubtitleCue[] = [];
+  const defaultFormat = ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+  let inEvents = false;
+  let eventFormat = defaultFormat;
   for (const line of text.replace(/\r/g, '').split('\n')) {
+    const section = line.trim().match(/^\[([^\]]+)\]$/);
+    if (section) {
+      inEvents = section[1].trim().toLowerCase() === 'events';
+      continue;
+    }
+    if (!inEvents) continue;
+    const declaredFormat = line.match(/^\s*Format\s*:\s*(.+)$/i);
+    if (declaredFormat) {
+      eventFormat = declaredFormat[1].split(',').map((field) => field.trim().toLowerCase());
+      continue;
+    }
     if (!/^Dialogue:/i.test(line)) continue;
-    const fields = line.slice(line.indexOf(':') + 1).split(',');
-    if (fields.length < 10) continue;
+    const startIndex = eventFormat.indexOf('start');
+    const endIndex = eventFormat.indexOf('end');
+    const textIndex = eventFormat.indexOf('text');
+    if (startIndex < 0 || endIndex < 0 || textIndex < 0 ||
+        new Set([startIndex, endIndex, textIndex]).size !== 3) continue;
+    const values = line.slice(line.indexOf(':') + 1).split(',');
+    const trailingFields = eventFormat.length - textIndex - 1;
+    if (values.length < eventFormat.length - 1) continue;
+    const fields = [
+      ...values.slice(0, textIndex),
+      values.slice(textIndex, values.length - trailingFields).join(','),
+      ...(trailingFields ? values.slice(-trailingFields) : []),
+    ];
+    if (fields.length !== eventFormat.length) continue;
+    if (fields.length !== eventFormat.length) continue;
     try {
-      const start = parseTimestamp(fields[1]);
-      const end = parseTimestamp(fields[2]);
-      const dialogue = fields.slice(9).join(',').replace(/\{[^}]*\}/g, '').replace(/\\N/g, ' ');
-      if (dialogue.trim()) cues.push(buildCue(cues.length + 1, start, end, dialogue, 'ass'));
+      const start = parseTimestamp(fields[startIndex]);
+      const end = parseTimestamp(fields[endIndex]);
+      const dialogue = fields[textIndex].replace(/\{[^}]*\}/g, '').replace(/\\N/g, ' ');
+      if (dialogue.trim() && end > start) cues.push(buildCue(cues.length + 1, start, end, dialogue));
     } catch {
       // Ignore malformed ASS rows while preserving valid cues.
     }
