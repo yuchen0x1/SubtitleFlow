@@ -45,7 +45,10 @@ export function parseRelease(data: unknown, currentVersion: string): ReleaseUpda
 }
 
 export async function checkForUpdate(currentVersion: string, manual = false): Promise<ReleaseUpdate | undefined> {
-  const values = await chrome.storage.local.get([CACHE_KEY, DISMISS_KEY]);
+  const values = await chrome.storage.local.get([CACHE_KEY, DISMISS_KEY]) as {
+    [CACHE_KEY]?: { at: number; currentVersion: string; release?: ReleaseUpdate | null };
+    [DISMISS_KEY]?: { version: string; until: number };
+  };
   const cached = values[CACHE_KEY];
   const now = Date.now();
   let release: ReleaseUpdate | undefined;
