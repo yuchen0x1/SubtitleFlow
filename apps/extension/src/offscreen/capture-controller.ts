@@ -164,7 +164,7 @@ export class CaptureController {
       this.socket.send(JSON.stringify({ type: 'audio', sampleRate: 16000, startTime: segment.startTime,
         endTime: segment.endTime, playbackRate: segment.playbackRate, epoch: this.epoch,
         segmentId: this.options.sessionId + '-' + this.sequence++ }));
-      this.socket.send(segment.pcm.buffer);
+      this.socket.send(segment.pcm.buffer as ArrayBuffer);
     }
   }
 

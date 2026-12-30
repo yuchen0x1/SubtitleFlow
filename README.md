@@ -65,7 +65,7 @@ python -m uvicorn app.main:app --app-dir apps/local-service --host 127.0.0.1 --p
 
 ## 开发和贡献
 
-使用 Node.js 24 与 Python 3.11。运行 `npm ci`、`npm run typecheck`、`npm run build`、`npm test` 和 `npm run pack:dist`。构建输出在 `dist/`，发包资产在 `artifacts/`。
+使用 Node.js 24.15+ 与 Python 3.11。运行 `npm ci`、`npm run typecheck`、`npm run build`、`npm test` 和 `npm run pack:dist`。构建输出在 `dist/`，发包资产在 `artifacts/`。
 
 核心由 TypeScript/React 弹窗和设置、MV3 后台与内容脚本、字幕时间轴，以及可选 Offscreen 音频和 Python 服务组成。参阅 [架构](docs/architecture.md)、[贡献指南](CONTRIBUTING.md) 和 [维护记录](docs/maintenance.md)。
 
